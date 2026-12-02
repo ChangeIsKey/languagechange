@@ -106,6 +106,28 @@ class APD(GradedChange):
         return np.mean(cdist(embeddings1, embeddings2, metric=metric))
 
 
+class AMD(GradedChange):
+    """Mean nearest-counterpart distance in both directions.
+
+    Directional scores average the distance from each usage in one group to
+    its nearest usage in the other group. The symmetric score weights the two
+    directions equally, even when the groups have different sizes.
+    """
+
+    def directional_scores(self, embeddings1, embeddings2, metric='cosine'):
+        first, second = np.asarray(embeddings1), np.asarray(embeddings2)
+        if (first.ndim != 2 or second.ndim != 2 or not len(first) or not len(second)
+                or first.shape[1] != second.shape[1]):
+            raise ValueError('Both groups must contain compatible 2D embeddings.')
+        distances = cdist(first, second, metric=metric)
+        if not np.isfinite(distances).all():
+            raise ValueError('Distances must be finite; check for zero or invalid vectors.')
+        return float(distances.min(axis=1).mean()), float(distances.min(axis=0).mean())
+
+    def compute_scores(self, embeddings1, embeddings2, metric='cosine'):
+        return float(np.mean(self.directional_scores(embeddings1, embeddings2, metric)))
+
+
 class PRT(GradedChange):
 
     def __init__(self):
