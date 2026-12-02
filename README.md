@@ -26,16 +26,19 @@ or later:
 git clone https://github.com/ChangeIsKey/languagechange.git
 cd languagechange
 git checkout feature/streamlit-ui
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[ui]'
 python -m spacy download en_core_web_sm
 python -m streamlit run ui/app.py
 ```
 
+The example uses `python3.12`; use your installed Python 3.11-or-newer
+executable if it has a different name. Check its version with
+`python3.12 --version` before creating the environment.
 Open the **Local URL** shown in the terminal and keep the terminal running.
-On Windows, activate the environment with `.venv\\Scripts\\activate` in
-Command Prompt or `.venv\\Scripts\\Activate.ps1` in PowerShell. The English
+On Windows, activate the environment with `.venv\Scripts\activate` in
+Command Prompt or `.venv\Scripts\Activate.ps1` in PowerShell. The English
 spaCy model is needed for raw-text search; prepared Parquet corpora use their
 existing lemmas. Internet access is needed for the initial package and model
 downloads. For a quick test, select **Upload text files** and use `ui/Text1.txt`
@@ -83,6 +86,16 @@ entered contexts to Groq and requires `langchain-groq`, `GROQ_API_KEY`, and
 `LANGSMITH_API_KEY` configured in the server environment. Evaluation CSVs need
 `word`, `gold`, and `prediction` columns. These workspaces currently support the
 specific workflows described here, not every library dataset or model.
+
+For the optional Groq prompting feature, also install its integration package:
+
+```bash
+python -m pip install langchain-groq
+```
+
+Set `GROQ_API_KEY` and `LANGSMITH_API_KEY` in the environment before starting
+Streamlit. These keys are only needed for **Compare two meanings**. Keep them
+private and do not commit them to the repository.
 
 In Find word usages, upload a Parquet file or provide a path on the app's computer.
 Dated Parquet matches can be grouped by year, exact date, or

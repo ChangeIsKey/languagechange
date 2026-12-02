@@ -8,7 +8,7 @@ from pathlib import Path
 from sklearn.cluster import AgglomerativeClustering
 
 from languagechange.corpora import Line
-from languagechange.models.change.metrics import AMD, APD, PRT, JSD
+from languagechange.models.change.metrics import APD, PRT, JSD
 from languagechange.models.representation.contextualized import XL_LEXEME
 from languagechange.pipeline import CDPipeline
 from languagechange.search import SearchTerm
@@ -230,15 +230,12 @@ elif page == "Metrics":
     else:
         source = st.radio("Data for metric", sources, horizontal=True) if len(sources) > 1 else sources[0]
         labels = {"Jensen–Shannon distance (JSD)": "JSD", "Average pairwise distance (APD)": "APD", "Prototype distance (PRT)": "PRT"}
-        if source == "Two-corpus comparison":
-            labels["Average minimum distance (AMD)"] = "AMD"
         metric_name = st.selectbox("Choose a metric", list(labels))
         metric_key = labels[metric_name]
         descriptions = {
             "JSD": "Compares how usage clusters are distributed across the two periods.",
             "APD": "Averages cosine distances between every pair of usages from the two periods.",
             "PRT": "Measures cosine distance between the average embedding of each period.",
-            "AMD": "Averages the nearest-counterpart distance in both directions.",
         }
         st.info(descriptions[metric_key])
         if source == "Time series":
@@ -280,8 +277,6 @@ elif page == "Metrics":
                         value = APD().compute_scores(vectors["First text"], vectors["Second text"])
                     elif metric_key == "PRT":
                         value = PRT().compute_scores(vectors["First text"], vectors["Second text"])
-                    else:
-                        value = AMD().compute_scores(vectors["First text"], vectors["Second text"])
                     st.session_state["metric_result"] = (metric_name, float(value), result["word"])
                 except Exception as error:
                     st.error(f"Could not calculate this metric: {error}")

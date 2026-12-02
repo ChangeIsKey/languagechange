@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
 
-from languagechange.models.change.metrics import AMD, APD, JSD, PRT
+from languagechange.models.change.metrics import APD, JSD, PRT
 from languagechange.usages import TargetUsage
 
 
@@ -20,21 +20,6 @@ def pair_distances(first, second):
     if not np.isfinite(distances).all():
         raise ValueError("Cosine distances are undefined for zero or invalid vectors.")
     return distances
-
-
-def nearest_pairs(result, source_group):
-    """Return the closest opposite-corpus usage for every source usage."""
-    target_group = GROUPS[1] if source_group == GROUPS[0] else GROUPS[0]
-    source = result["sampled"][source_group]
-    target = result["sampled"][target_group]
-    distances = pair_distances(result["embeddings"][source_group], result["embeddings"][target_group])
-    if len(source) != distances.shape[0] or len(target) != distances.shape[1]:
-        raise ValueError("Usages and embeddings are not aligned.")
-    matches = distances.argmin(axis=1)
-    return pd.DataFrame([{"Usage index": i, "Usage": usage.text(),
-                          "Closest index": int(j), "Closest usage": target[j].text(),
-                          "Cosine distance": float(distances[i, j])}
-                         for i, (usage, j) in enumerate(zip(source, matches))])
 
 
 def apd_evidence(result, largest=False, limit=20):
@@ -72,7 +57,7 @@ def repeated_scores(result, metric, repetitions, seed):
             value = JSD().compute_scores_from_labels(np.asarray(labels[GROUPS[0]])[a],
                                                       np.asarray(labels[GROUPS[1]])[b])
         else:
-            value = {"APD": APD, "PRT": PRT, "AMD": AMD}[metric]().compute_scores(first[a], second[b])
+            value = {"APD": APD, "PRT": PRT}[metric]().compute_scores(first[a], second[b])
         if not np.isfinite(value):
             raise ValueError("The selected metric produced an undefined score.")
         scores.append(float(value))

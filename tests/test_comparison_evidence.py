@@ -1,9 +1,8 @@
 import numpy as np
 import pytest
 
-from languagechange.models.change.metrics import AMD
 from languagechange.usages import TargetUsage
-from ui.comparison_analysis import apd_evidence, definition_distances, nearest_pairs, reference_usages, repeated_scores
+from ui.comparison_analysis import apd_evidence, definition_distances, reference_usages, repeated_scores
 
 
 def example():
@@ -17,28 +16,6 @@ def example():
                        "Second text": np.array([[1., 0.], [0., 1.], [1., 0.]])},
         "labels": {"First text": [0, 1], "Second text": [0, 1, 0]},
     }
-
-
-def test_amd_directional_and_symmetric_unequal_groups():
-    first = np.array([[1., 0.]])
-    second = np.array([[1., 0.], [0., 1.]])
-    metric = AMD()
-    assert metric.directional_scores(first, second) == pytest.approx((0, .5))
-    assert metric.compute_scores(first, second) == pytest.approx(.25)
-    assert metric.directional_scores(second, first) == pytest.approx((.5, 0))
-    with pytest.raises(ValueError):
-        metric.compute_scores([[0, 0]], second)
-
-
-def test_pairs_keep_context_alignment_in_both_directions():
-    result = example()
-    pairs = nearest_pairs(result, "First text")
-    assert pairs["Closest usage"].tolist() == ["river bank", "bank money"]
-    reverse = nearest_pairs(result, "Second text")
-    assert reverse["Closest usage"].tolist() == ["bank by river", "bank loans", "bank by river"]
-    result["sampled"]["First text"].pop()
-    with pytest.raises(ValueError, match="aligned"):
-        nearest_pairs(result, "First text")
 
 
 def test_apd_evidence_uses_all_pairs_and_preserves_context_alignment():
@@ -57,7 +34,7 @@ def test_apd_evidence_uses_all_pairs_and_preserves_context_alignment():
         apd_evidence(result)
 
 
-@pytest.mark.parametrize("metric", ["AMD", "APD", "PRT", "JSD"])
+@pytest.mark.parametrize("metric", ["APD", "PRT", "JSD"])
 def test_balanced_sampling_is_reproducible(metric):
     a, n = repeated_scores(example(), metric, 12, 5)
     b, _ = repeated_scores(example(), metric, 12, 5)
@@ -100,10 +77,9 @@ def test_evidence_page_and_sampling_in_streamlit(monkeypatch):
     app.run()
     assert not app.exception
     assert any(metric.label == "APD" for metric in app.metric)
-    assert not any(metric.label == "AMD" for metric in app.metric)
     assert not any(metric.label == "Cross-corpus pairs" for metric in app.metric)
     assert not any(s.label in {"Pairs to inspect", "Inspect a pair"} for s in app.selectbox)
-    assert "AMD" not in next(s for s in app.selectbox if s.label == "Metric for sampling").options
+    assert next(s for s in app.selectbox if s.label == "Metric for sampling").options == ["APD", "PRT", "JSD"]
     next(button for button in app.button if button.label == "Calculate repeated samples").click().run()
     assert not app.exception
     assert any(metric.label == "Mean" for metric in app.metric)
