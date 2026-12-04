@@ -66,6 +66,7 @@ exclude = ["build*", "dist*", "examples*"]
 languagechange = ["locales/**/*"]
 
 [project.optional-dependencies]
+ui = ["streamlit", "altair", "pyarrow"]
 providers = [
     "langchain-openai==0.3.28",
     "langchain-ibm",
@@ -73,6 +74,7 @@ providers = [
 ]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 filterwarnings = [
     "ignore:.*SwigPyPacked has no __module__ attribute:DeprecationWarning",
     "ignore:.*SwigPyObject has no __module__ attribute:DeprecationWarning",
