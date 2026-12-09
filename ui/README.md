@@ -30,8 +30,8 @@ The project disables Streamlit's file watcher to avoid triggering optional
 Transformers image imports. Restart Streamlit after changing app code.
 
 Choose two prepared token-level `.parquet` corpora and enter a lemma to compare
-its usage across them. Each Parquet file must contain `id`, `token`, and `lemma`
-columns; matching is exact and case-sensitive. Upload files or provide paths
+its usage across them. Each Parquet file must contain `token`, `lemma`, and
+either `id` or `sentence_id` columns. Upload files or provide paths
 to files on the computer running Streamlit. Server-local paths avoid a browser
 upload and are recommended for large prepared corpora. For smaller examples,
 choose **Upload text files** to analyze English UTF-8 `.txt` files with spaCy.
@@ -58,7 +58,7 @@ downloads of the generated JSONL and CSV records. Python code offers copyable Py
 examples. Results are kept for the current browser session.
 
 The interface also includes **Find word usages** for an English text or token-level
-Parquet corpus (with `id`, `token`, and `lemma` columns),
+Parquet corpus (with `token`, `lemma`, and `id` or `sentence_id` columns),
 **Word embeddings** for inspecting comparison embeddings, **Change over time** for
 multiple uploaded periods, **Generate definitions** using a T5 model,
 **Compare two meanings** using Groq, and **Evaluate predictions** for a CSV of gold and predicted scores.
@@ -84,7 +84,10 @@ Dated Parquet matches can be grouped by year, exact date, or
 inclusive year intervals such as `1780-1781, 1782-1784`. A `date` column is
 required for grouping; undated text can still be searched and sampled overall.
 Choose random or per-group sampling to export a repeatable selection. Parquet
-lemma matching is exact and case-sensitive. The JSONL download includes each
+Search ignores letter case and matches either a plain lemma or a complete lemma
+in a pipe-delimited field such as `|man|människa|`. The app also matches the
+exact surface token, ignoring case, and counts each matching occurrence once.
+The JSONL download includes each
 context, target offsets, date, source, lemma, and selected group.
 The interface highlights the matched target in displayed contexts using its
 recorded offsets. Downloaded JSONL, CSV and analysis bundles retain the

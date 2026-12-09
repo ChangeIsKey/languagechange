@@ -148,7 +148,7 @@ if page == "Compare":
         if source_type == "Upload text files":
             st.caption("English UTF-8 text is lemmatized with spaCy; large raw texts can take significant time and memory.")
         else:
-            st.caption("Each prepared Parquet file needs id, token and lemma columns. Lemmas match exactly, including case. A path is read on the computer running this app.")
+            st.caption("Each prepared Parquet file needs token, lemma and id or sentence_id columns. Search matches plain or pipe-delimited lemmas and exact tokens without case sensitivity. A path is read on the computer running this app.")
         limit = st.number_input("Maximum usages per corpus", min_value=1, max_value=500, value=100,
                                 help="A smaller sample runs faster; sampling is repeatable.")
         st.caption("The first analysis may download XL-LEXEME and can take several minutes.")

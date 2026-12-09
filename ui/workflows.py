@@ -230,7 +230,7 @@ def load_series_bundle(data):
 
 
 def search_parquet_path(path, word):
-    """Search a prepared corpus directly from a local Parquet file."""
+    """Search plain or pipe-delimited lemmas and exact surface tokens."""
     import pyarrow.parquet as pq
     from languagechange.corpora import ParquetCorpus
     from languagechange.search import SearchTerm
@@ -240,11 +240,25 @@ def search_parquet_path(path, word):
     if not path.is_file() or path.suffix.lower() != ".parquet":
         raise ValueError("Enter a path to an existing .parquet file on the app's computer.")
     schema = pq.ParquetFile(path).schema_arrow
-    missing = {"id", "token", "lemma"}.difference(schema.names)
+    missing = {"token", "lemma"}.difference(schema.names)
     if missing:
         raise ValueError("Parquet file is missing required columns: " + ", ".join(sorted(missing)))
-    term = SearchTerm(lemma=word.strip())
-    return ParquetCorpus(str(path)).search(term).get(str(term), TargetUsageList())
+    id_column = "id" if "id" in schema.names else "sentence_id" if "sentence_id" in schema.names else None
+    if id_column is None:
+        raise ValueError("Parquet file needs an id or sentence_id column to group tokens into contexts.")
+    target = word.strip()
+    if not target:
+        raise ValueError("Enter a word to search for.")
+    corpus = ParquetCorpus(str(path), column_names={"id": id_column})
+    escaped = re.escape(target)
+    # Match the entire plain lemma or a complete entry in |lemma|lemma| fields.
+    lemma_pattern = rf"(?i)(?:{escaped}|\|(?:[^|]*\|)*{escaped}\|(?:[^|]*\|)*)"
+    lemma_term = SearchTerm(lemma=lemma_pattern, regex=True)
+    token_term = SearchTerm(token=rf"(?i){escaped}", regex=True)
+    # One search gives each matching row one target, even when both features match.
+    matches = corpus.search([token_term, lemma_term])
+    return TargetUsageList([*matches.get(str(lemma_term), []),
+                            *matches.get(str(token_term), [])])
 
 
 def search_parquet(data, word):
@@ -382,8 +396,9 @@ def show_records(frame, stem):
 def usage_search(find_usages, load_nlp):
     st.title("Corpus and usage search")
     st.write("Search a text or token-level Parquet corpus for a lemma, then group and sample the matching contexts.")
-    st.caption("Text: English UTF-8. Parquet: one token per row with id, token and lemma columns; date is needed for grouping. Parquet lemmas match exactly, including case.")
+    st.caption("Text: English UTF-8. Parquet: one token per row with token, lemma and id or sentence_id; date is needed for grouping. Search matches plain or pipe-delimited lemmas and exact tokens without case sensitivity.")
     with st.expander("View library code"):
+        st.caption("This basic library example uses exact lemma matching; the UI also searches pipe-delimited lemmas and surface tokens.")
         st.code('from languagechange.corpora import ParquetCorpus\nfrom languagechange.search import SearchTerm\n\ncorpus = ParquetCorpus("corpus.parquet")\nterm = SearchTerm(lemma="bank")\nusages = corpus.search(term).get(str(term), [])\nif usages:\n    by_year = usages.group_by_time(use_year=True)\n    sample = usages.sample_per_time(n_samples=10, random_seed=42)', language="python")
     source_type = st.radio("Corpus source", ["Upload file", "Parquet path on this computer"], horizontal=True)
     with st.form("usage_search"):
