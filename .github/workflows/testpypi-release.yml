@@ -57,7 +57,7 @@ jobs:
 
       - name: Install test dependencies
         run: |
-          python -m pip install . pytest
+          python -m pip install '.[ui]' pytest
           wget https://spraakbanken.gu.se/resurser/meningsmangder/svt-2004.xml.bz2
           test -f svt-2004.xml.bz2
 

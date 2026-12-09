@@ -14,7 +14,20 @@ LanguageChange is a Python toolkit for exploring lexical semantic change across 
 pip install langchange
 ```
 
-LanguageChange targets Python 3.8+ and depends on PyTorch, transformers, and several NLP/visualisation libraries. Installing inside a virtual environment is recommended.
+LanguageChange requires Python 3.11 or later and depends on PyTorch, transformers, and several NLP/visualisation libraries. Installing inside a virtual environment is recommended.
+
+## Streamlit interface
+
+The Streamlit app provides an interface for exploring word usage and language
+change. From a repository checkout, install the UI dependencies and run:
+
+```bash
+python -m pip install -e '.[ui]'
+python -m streamlit run ui/app.py
+```
+
+See the [UI guide](ui/README.md) for environment setup, example data, and usage
+instructions.
 
 ## Quickstart
 
