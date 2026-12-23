@@ -95,8 +95,6 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install '.[ui]'
           python -m pip install pytest
-          wget https://spraakbanken.gu.se/resurser/meningsmangder/svt-2004.xml.bz2
-          test -f svt-2004.xml.bz2
 
       - name: Run tests
         if: steps.compare.outputs.changed == 'true'
@@ -214,8 +212,6 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install '.[ui]'
           python -m pip install pytest build twine
-          wget https://spraakbanken.gu.se/resurser/meningsmangder/svt-2004.xml.bz2
-          test -f svt-2004.xml.bz2
 
       - name: Run tests
         run: pytest tests
