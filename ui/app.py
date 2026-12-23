@@ -13,12 +13,13 @@ from languagechange.models.representation.contextualized import XL_LEXEME
 from languagechange.pipeline import CDPipeline
 from languagechange.search import SearchTerm
 from languagechange.visualization import Visualizer
-from ui import workflows, cluster_explorer, evidence
+from ui import workflows, cluster_explorer, evidence, navigation, corpus_inputs
+from ui.embedding_progress import ProgressEncoder
 
 
 @st.cache_resource
-def load_language_model():
-    return spacy.load("en_core_web_sm")
+def load_language_model(model="en_core_web_sm"):
+    return spacy.load(model)
 
 
 @st.cache_resource
@@ -27,12 +28,12 @@ def load_encoder():
     return XL_LEXEME(device=device)
 
 
-def compare_usages(word, first_usages, second_usages, limit):
+def compare_usages(word, first_usages, second_usages, limit, encoder=None):
     groups = {"First text": first_usages, "Second text": second_usages}
     clustering = AgglomerativeClustering(
         n_clusters=None, distance_threshold=0.5, linkage="complete", metric="cosine"
     )
-    pipeline = CDPipeline({word: groups}, load_encoder(), JSD(), clustering, usage_cache_dir=None)
+    pipeline = CDPipeline({word: groups}, encoder or load_encoder(), JSD(), clustering, usage_cache_dir=None)
     return pipeline.run_pipeline(n_sampled_usages=limit, random_seed=42)
 
 
@@ -75,6 +76,46 @@ def comparison_corpus_names(result):
             "Second text": f"Corpus 2 · {result['filenames'][1]}"}
 
 
+def configure_table(source, corpus_number, prepared):
+    """Preview one structured upload and ask which columns to use."""
+    try:
+        frame = corpus_inputs.read_table(source.getvalue(), source.name)
+    except ValueError as error:
+        st.error(str(error))
+        return None
+    st.write(f"**Corpus {corpus_number}: {source.name}** · {len(frame)} rows")
+    with st.expander(f"Preview corpus {corpus_number}"):
+        st.dataframe(frame.head(5).astype(str), hide_index=True)
+    columns = list(frame.columns)
+    def choice(label, options, candidates, key):
+        selected = next((name for candidate in candidates for name in options if name.lower() == candidate), options[0])
+        return st.selectbox(label, options, index=options.index(selected), key=f"map_{corpus_number}_{key}")
+    text_column = choice("Text or context column", columns, ('text', 'context', 'sentence'), 'text')
+    optional = ['(none)'] + columns
+    date_column = choice("Date column (optional)", optional, ('date', 'time', 'year'), 'date')
+    source_column = choice("Source ID column (optional)", optional, ('source_id', 'id', 'source'), 'source')
+    offsets_column = choice("Target offsets column", columns, ('offsets',), 'offsets') if prepared else None
+    return {'frame': frame, 'text_column': text_column,
+            'date_column': None if date_column == '(none)' else date_column,
+            'source_column': None if source_column == '(none)' else source_column,
+            'offsets_column': offsets_column}
+
+
+def show_comparison_stages(placeholder, current):
+    """Display the current run's real processing stage."""
+    cards = []
+    for number, ((title, description), state) in enumerate(
+        zip(navigation.COMPARISON_STAGES, navigation.comparison_stage_states(current)), start=1
+    ):
+        cards.append(
+            f'<div class="pipeline-stage pipeline-{state.lower()}">'
+            f'<span class="pipeline-number">{number}</span>'
+            f'<strong>{title}</strong><span>{description}</span>'
+            f'<small>{state}</small></div>'
+        )
+    placeholder.markdown('<div class="pipeline">' + ''.join(cards) + '</div>', unsafe_allow_html=True)
+
+
 st.set_page_config(page_title="LanguageChange Explorer", page_icon="📚", layout="wide",
                    initial_sidebar_state="expanded")
 st.markdown("""
@@ -82,9 +123,9 @@ st.markdown("""
     .block-container {max-width: 1200px; padding-top: 2.5rem; padding-bottom: 4rem;}
     [data-testid="stSidebar"] {border-right: 1px solid #D9E5E1;}
     [data-testid="stSidebar"] h2 {color: #15384B; letter-spacing: -.03em;}
-    [data-testid="stSidebar"] [role="radiogroup"] {gap: .25rem;}
-    [data-testid="stSidebar"] [role="radiogroup"] label {padding: .45rem .65rem; border-radius: .55rem;}
-    [data-testid="stSidebar"] [role="radiogroup"] label:hover {background: #E0ECE8;}
+    [data-testid="stSidebar"] .stButton button[kind="secondary"] {color: #40596B;}
+    [data-testid="stSidebar"] .stButton button {text-align: left; justify-content: flex-start;}
+    [data-testid="stSidebar"] .stButton button:hover {border-color: #137D75; color: #0D625D;}
     [data-testid="stMetric"] {background: #FFFFFF; border: 1px solid #DCE7E3; border-radius: .8rem; padding: 1.1rem;}
     [data-testid="stForm"] {background: #FFFFFF; border: 1px solid #DCE7E3; border-radius: .9rem; padding: 1.5rem;}
     [data-testid="stFileUploaderDropzone"] {border: 1px dashed #A6C9C0; border-radius: .75rem;}
@@ -94,6 +135,16 @@ st.markdown("""
     .context-number, .context-label {color: #526D7E;}
     .workspace-label {color: #137D75; font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-bottom: .35rem;}
     .workspace-intro {background: #E6F1EC; border: 1px solid #D2E5DD; border-radius: .8rem; padding: .9rem 1.1rem; color: #244A48; margin: .5rem 0 1.2rem;}
+    .pipeline {display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; margin: 1rem 0 1.4rem;}
+    .pipeline-stage {display: flex; flex-direction: column; gap: .3rem; padding: .8rem; border: 1px solid #DCE7E3; border-radius: .7rem; background: #fff; color: #516579; font-size: .82rem;}
+    .pipeline-stage strong {color: #17364b; font-size: .9rem;}
+    .pipeline-stage small {margin-top: auto; font-weight: 600;}
+    .pipeline-number {display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: #E9F0ED; color: #42645F; font-weight: 700;}
+    .pipeline-current {border-color: #137D75; background: #E6F3EE;}
+    .pipeline-current .pipeline-number {background: #137D75; color: white;}
+    .pipeline-complete small {color: #137D75;}
+    .pipeline-upcoming {background: #F7F9F8;}
+    @media (max-width: 800px) {.pipeline {grid-template-columns: repeat(2, minmax(0, 1fr));}}
 </style>
 """, unsafe_allow_html=True)
 sidebar_names = {
@@ -110,12 +161,31 @@ sidebar_names = {
     "Results": "Results and downloads",
     "Code": "Python code",
 }
+st.session_state.setdefault("navigation", "Compare")
+page = st.session_state["navigation"]
+if page == "Visualizations" and "comparison" in st.session_state:
+    st.session_state["comparison_charts_viewed"] = True
+next_page = navigation.suggested_page("comparison" in st.session_state,
+                                      st.session_state.get("comparison_charts_viewed", False))
+if next_page != page:
+    st.markdown(
+        f'<style>[data-testid="stSidebar"] .st-key-nav_{next_page} button '
+        '{color: #0D625D; border-color: #137D75; background: #E0F2EC; font-weight: 600;}</style>',
+        unsafe_allow_html=True,
+    )
+
 with st.sidebar:
     st.header("LanguageChange")
     st.caption("A workspace for exploring word meaning")
     st.divider()
-    page = st.radio("Navigate", list(sidebar_names), format_func=sidebar_names.get,
-                    label_visibility="collapsed", key="navigation")
+    for group_name, pages in navigation.GROUPS:
+        st.caption(group_name.upper())
+        for item in pages:
+            suffix = " · Start here" if item == next_page == "Compare" else " · Next" if item == next_page else ""
+            label = ("→ " if item == next_page else "") + sidebar_names[item] + suffix
+            st.button(label, key=f"nav_{item}", width="stretch",
+                      type="primary" if item == page else "secondary",
+                      on_click=lambda target=item: st.session_state.update(navigation=target))
     st.divider()
     if "comparison" in st.session_state:
         st.caption("CURRENT COMPARISON")
@@ -129,52 +199,101 @@ if page == "Compare":
     st.markdown('<div class="workspace-label">Language research workspace</div>', unsafe_allow_html=True)
     st.title("Compare corpora")
     st.write("Explore how a word is used in two corpora.")
-    source_type = st.radio("Corpus input", ["Upload Parquet files", "Parquet paths on this computer", "Upload text files"],
-                           horizontal=True, help="Prepared Parquet avoids lemmatizing raw texts. Server paths avoid uploading large files.")
-    st.markdown('<div class="workspace-intro">1. Add your texts &nbsp; → &nbsp; 2. Choose a word &nbsp; → &nbsp; 3. Explore the results</div>', unsafe_allow_html=True)
+    stage_display = st.empty()
+    show_comparison_stages(stage_display, 5 if "comparison" in st.session_state else 1)
+    st.caption("Choose your inputs below. Finding usages, creating embeddings and calculating the comparison run after you select Compare corpora.")
+    source_type = st.radio("Corpus input", workflows.corpus_source_options(comparison=True),
+                           horizontal=True, help="Prepared Parquet avoids lemmatizing raw texts.")
+    parquet_layout = "Prepared token rows"
+    if source_type == "Upload Parquet files":
+        parquet_layout = st.radio("Parquet layout", ["Prepared token rows", "Text or usage rows"], horizontal=True,
+                                  help="Choose prepared token rows for corpora with token, lemma and ID columns. Text or usage rows are loaded as a table in memory.")
+    is_parquet = source_type == "Parquet paths on this computer" or (source_type == "Upload Parquet files" and parquet_layout == "Prepared token rows")
+    is_table = source_type in ("Upload JSON/JSONL files", "Upload CSV/TSV files") or (source_type == "Upload Parquet files" and parquet_layout == "Text or usage rows")
+    st.subheader("Your corpora")
+    first_column, second_column = st.columns(2)
+    if source_type == "Parquet paths on this computer":
+        first_text = first_column.text_input("Corpus 1 Parquet path", placeholder="/path/to/first.parquet")
+        second_text = second_column.text_input("Corpus 2 Parquet path", placeholder="/path/to/second.parquet")
+    else:
+        extensions = {"Upload Parquet files": ["parquet"], "Upload text files": ["txt"],
+                      "Upload JSON/JSONL files": ["json", "jsonl", "ndjson"],
+                      "Upload CSV/TSV files": ["csv", "tsv"]}[source_type]
+        first_text = first_column.file_uploader("Corpus 1", type=extensions, key=f"first_{source_type}")
+        second_text = second_column.file_uploader("Corpus 2", type=extensions, key=f"second_{source_type}")
+
+    prepared = False
+    tables = []
+    if is_table:
+        st.caption("Choose the columns containing text and optional metadata. JSON supports an object, an array of objects, or one object per JSONL line. Tables are loaded in memory.")
+        prepared = st.checkbox("Rows are already extracted usages with target offsets", help="Use [start, end] character offsets relative to the selected context. Both files should contain usages of the target word.")
+        if prepared:
+            st.info("Offsets are validated against each context. Use files prepared for the target word you enter below.")
+        for index, source in enumerate((first_text, second_text), start=1):
+            tables.append(configure_table(source, index, prepared) if source else None)
+
+    tokenizer = 'spacy'
+    model_name = 'en_core_web_sm'
+    pos_filter = None
+    if not is_parquet and not prepared:
+        st.subheader("Prepare the text")
+        tokenizer_label = st.radio("Tokenizer", ["spaCy: tokens, lemmas and POS", "NLTK: whitespace tokens"], horizontal=True)
+        tokenizer = 'spacy' if tokenizer_label.startswith('spaCy') else 'whitespace'
+        if tokenizer == 'spacy':
+            model_name = st.text_input("Installed spaCy model", value="en_core_web_sm", help="Use a model for the text's language; it must already be installed on the app's computer.")
+            selected_pos = st.selectbox("Part of speech (optional)", ["Any", "NOUN", "VERB", "ADJ", "ADV", "PROPN", "PRON", "ADP", "AUX", "CCONJ", "DET", "INTJ", "NUM", "PART", "SCONJ", "SYM", "PUNCT", "X"], help="Uses the installed model's universal POS tags.")
+            pos_filter = None if selected_pos == "Any" else selected_pos
+            st.caption("spaCy splits sentences and searches the exact token or lemma. The default model is English.")
+        else:
+            st.caption("NLTK splits on whitespace and matches exact tokens, including punctuation. It does not create lemmas or POS tags.")
+    elif is_parquet:
+        st.caption("Prepared Parquet uses existing token and lemma columns; text is not re-tokenized.")
+        pos_filter = st.text_input("Existing POS tag filter (optional)", help="Enter an exact tag as stored in each file's pos or pos_tag column; leave blank to search all parts of speech.").strip() or None
 
     with st.form("comparison_inputs"):
-        st.subheader("Your corpora")
-        first_column, second_column = st.columns(2)
-        if source_type == "Parquet paths on this computer":
-            first_text = first_column.text_input("Corpus 1 Parquet path", placeholder="/path/to/first.parquet")
-            second_text = second_column.text_input("Corpus 2 Parquet path", placeholder="/path/to/second.parquet")
-        else:
-            extension = "parquet" if source_type == "Upload Parquet files" else "txt"
-            first_text = first_column.file_uploader("Corpus 1", type=extension)
-            second_text = second_column.file_uploader("Corpus 2", type=extension)
         st.subheader("What would you like to explore?")
         target_word = st.text_input("Word to compare", placeholder="For example, agreeable")
-        if source_type == "Upload text files":
-            st.caption("English UTF-8 text is lemmatized with spaCy; large raw texts can take significant time and memory.")
-        else:
-            st.caption("Each prepared Parquet file needs token, lemma and id or sentence_id columns. Search matches plain or pipe-delimited lemmas and exact tokens without case sensitivity. A path is read on the computer running this app.")
+        if is_parquet:
+            st.caption("Each prepared Parquet file needs token, lemma and id or sentence_id columns. Search matches plain or pipe-delimited lemmas and exact tokens without case sensitivity.")
         limit = st.number_input("Maximum usages per corpus", min_value=1, max_value=500, value=100,
                                 help="A smaller sample runs faster; sampling is repeatable.")
         st.caption("The first analysis may download XL-LEXEME and can take several minutes.")
         submitted = st.form_submit_button("Compare corpora", type="primary")
 
     if submitted:
+        show_comparison_stages(stage_display, 1)
         st.session_state.pop("comparison", None)
+        st.session_state.pop("comparison_charts_viewed", None)
         st.session_state.pop("metric_result", None)
         st.session_state.pop("evidence_sampling", None)
         st.session_state.pop("evidence_definitions", None)
         if not first_text or not second_text:
             st.error("Please provide both corpus files.")
+        elif is_table and (len(tables) != 2 or any(table is None for table in tables)):
+            st.error("Check both uploaded files and select their columns.")
         elif not target_word.strip():
             st.error("Please enter a word to compare.")
         elif len(target_word.strip().split()) != 1:
             st.error("Please enter a single word (a lemma) to compare.")
         else:
             try:
-                with st.spinner("Searching both corpora..."):
+                show_comparison_stages(stage_display, 2)
+                with st.spinner("Preparing the selected files and finding usages..."):
                     if source_type == "Parquet paths on this computer":
-                        first_usages = workflows.search_parquet_path(first_text, target_word)
-                        second_usages = workflows.search_parquet_path(second_text, target_word)
+                        first_usages = workflows.search_parquet_path(first_text, target_word, pos=pos_filter)
+                        second_usages = workflows.search_parquet_path(second_text, target_word, pos=pos_filter)
                         filenames = (Path(first_text).name, Path(second_text).name)
+                    elif is_parquet:
+                        first_usages = workflows.search_parquet(first_text, target_word, pos=pos_filter)
+                        second_usages = workflows.search_parquet(second_text, target_word, pos=pos_filter)
+                        filenames = (first_text.name, second_text.name)
                     else:
-                        first_usages = workflows.search_uploaded_corpus(first_text, target_word, find_usages, load_language_model)
-                        second_usages = workflows.search_uploaded_corpus(second_text, target_word, find_usages, load_language_model)
+                        nlp = load_language_model(model_name.strip()) if tokenizer == 'spacy' and not prepared else None
+                        if is_table:
+                            results = [corpus_inputs.usages_from_table(word=target_word, tokenizer=tokenizer, nlp=nlp, pos=pos_filter, **table) for table in tables]
+                        else:
+                            results = [corpus_inputs.extract_text_file(source.getvalue().decode('utf-8-sig'), target_word, tokenizer, nlp, pos_filter) for source in (first_text, second_text)]
+                        first_usages, second_usages = results
                         filenames = (first_text.name, second_text.name)
             except Exception as error:
                 st.error(f"Could not search the corpora: {error}")
@@ -184,13 +303,36 @@ if page == "Compare":
                 if not first_usages or not second_usages:
                     st.warning("The word must appear in both corpora to compare them.")
                 else:
+                    with st.expander("Preview found usages"):
+                        for label, usages in (("Corpus 1", first_usages), ("Corpus 2", second_usages)):
+                            st.write(f"**{label}**")
+                            for usage in usages[:3]:
+                                start, end = usage.offsets
+                                st.markdown(workflows.highlighted_text(usage.text(), (start, end)), unsafe_allow_html=True)
+                                if getattr(usage, 'pos_tag', None):
+                                    st.caption(f"Target POS: {usage.pos_tag}")
                     st.caption(f"Analyzing up to {limit} usages per corpus. Please keep this page open.")
                     try:
-                        with st.spinner("Encoding and clustering usages..."):
-                            word = target_word.strip()
-                            sampled, embeddings, labels, scores = compare_usages(
-                                word, first_usages, second_usages, int(limit)
-                            )
+                        show_comparison_stages(stage_display, 3)
+                        with st.spinner("Loading the embedding model; the first run may download it..."):
+                            encoder = load_encoder()
+                        total = min(len(first_usages), int(limit)) + min(len(second_usages), int(limit))
+                        progress = st.progress(0, text=f"Creating embeddings: 0 of {total} usages (0%)")
+                        stage = st.empty()
+
+                        def update_embedding_progress(completed, count):
+                            percent = int(completed * 100 / count)
+                            progress.progress(percent, text=f"Creating embeddings: {completed} of {count} usages ({percent}%)")
+                            if completed == count:
+                                show_comparison_stages(stage_display, 4)
+                                stage.info("Embeddings complete. Calculating clusters and scores...")
+
+                        word = target_word.strip()
+                        sampled, embeddings, labels, scores = compare_usages(
+                            word, first_usages, second_usages, int(limit),
+                            encoder=ProgressEncoder(encoder, total, update_embedding_progress),
+                        )
+                        stage.empty()
                     except Exception as error:
                         st.error(f"The comparison could not be completed: {error}")
                     else:
@@ -199,11 +341,36 @@ if page == "Compare":
                             "sampled": sampled[word], "embeddings": embeddings[word],
                             "labels": labels[word], "score": float(scores[word].series[0]),
                             "filenames": filenames,
+                            "input_format": source_type,
+                            "preparation": ("Existing target offsets" if prepared else
+                                            "Existing tokens and lemmas" if is_parquet else
+                                            f"spaCy model {model_name.strip()}" if tokenizer == 'spacy' else
+                                            "NLTK whitespace tokenizer"),
+                            "pos_filter": pos_filter,
+                            "previews": [[{'text': u.text(), 'offsets': u.offsets,
+                                           'pos_tag': getattr(u, 'pos_tag', None)} for u in group[:3]]
+                                         for group in (first_usages, second_usages)],
                         }
+                        st.rerun()
 
 
     if "comparison" in st.session_state:
         st.success("Comparison complete. Your results are ready.")
+        comparison_result = st.session_state["comparison"]
+        if "previews" in comparison_result:
+            with st.expander("View completed steps and usage preview"):
+                st.write(f"**Input:** {comparison_result['input_format']}")
+                st.write(f"**Preparation:** {comparison_result['preparation']}")
+                if comparison_result.get('pos_filter'):
+                    st.write(f"**POS filter:** {comparison_result['pos_filter']}")
+                st.write(f"**Usages found:** {comparison_result['counts'][0]} in corpus 1 and {comparison_result['counts'][1]} in corpus 2.")
+                st.write("**Embeddings, clusters and scores:** complete for the selected samples.")
+                for index, preview in enumerate(comparison_result['previews'], start=1):
+                    st.write(f"**Corpus {index}**")
+                    for item in preview:
+                        st.markdown(workflows.highlighted_text(item['text'], item['offsets']), unsafe_allow_html=True)
+                        if item.get('pos_tag'):
+                            st.caption(f"Target POS: {item['pos_tag']}")
         results_column, metrics_column, plots_column = st.columns(3)
         results_column.button("View results", type="primary",
                               on_click=lambda: st.session_state.update(navigation="Results"))
@@ -384,9 +551,15 @@ elif page == "Results":
                 start, end = usage.offsets
                 context = usage.text()
                 matched = context[start:end]
+                source_id = getattr(usage, 'source_id', None)
+                pos_tag = getattr(usage, 'pos_tag', None)
                 clusters.setdefault(int(label), []).append((group, usage))
                 rows.append({"Cluster": int(label), "Text": names[group], "Group": group,
-                             "Matched word": matched, "Context": context})
+                             "Matched word": matched, "Context": context,
+                             "offsets": [int(start), int(end)],
+                             "date": str(usage.time) if getattr(usage, 'time', None) is not None else None,
+                             "source_id": str(source_id) if source_id is not None else None,
+                             "pos_tag": str(pos_tag) if pos_tag is not None else None})
         frame = pd.DataFrame(rows)
         st.write("Number of analyzed usages per cluster and corpus")
         cluster_counts = pd.crosstab(frame["Cluster"], frame["Group"].map(corpus_labels)).rename_axis(columns="Corpus")

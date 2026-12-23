@@ -22,6 +22,19 @@ from matplotlib import rc_context
 from matplotlib.figure import Figure
 
 
+def local_paths_enabled():
+    """Allow server-local file selection only when enabled by the operator."""
+    return os.environ.get("LANGUAGECHANGE_LOCAL_PATHS", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def corpus_source_options(comparison=False):
+    """Offer server-local paths only for configurations that allow them."""
+    options = ["Upload Parquet files", "Upload text files", "Upload JSON/JSONL files", "Upload CSV/TSV files"] if comparison else ["Upload file"]
+    if local_paths_enabled():
+        options.insert(1, "Parquet paths on this computer" if comparison else "Parquet path on this computer")
+    return options
+
+
 def figure_as_svg(figure):
     """Serialize a Matplotlib figure as SVG with selectable text."""
     output = io.BytesIO()
@@ -229,7 +242,7 @@ def load_series_bundle(data):
         raise ValueError(f"Invalid time-series bundle: {error}") from error
 
 
-def search_parquet_path(path, word):
+def search_parquet_path(path, word, pos=None):
     """Search plain or pipe-delimited lemmas and exact surface tokens."""
     import pyarrow.parquet as pq
     from languagechange.corpora import ParquetCorpus
@@ -249,19 +262,26 @@ def search_parquet_path(path, word):
     target = word.strip()
     if not target:
         raise ValueError("Enter a word to search for.")
-    corpus = ParquetCorpus(str(path), column_names={"id": id_column})
+    column_names = {"id": id_column}
+    if pos:
+        pos_column = "pos_tag" if "pos_tag" in schema.names else "pos" if "pos" in schema.names else None
+        if not pos_column:
+            raise ValueError("POS filtering needs a pos or pos_tag column in each Parquet file.")
+        column_names["pos_tag"] = pos_column
+    corpus = ParquetCorpus(str(path), column_names=column_names)
     escaped = re.escape(target)
     # Match the entire plain lemma or a complete entry in |lemma|lemma| fields.
-    lemma_pattern = rf"(?i)(?:{escaped}|\|(?:[^|]*\|)*{escaped}\|(?:[^|]*\|)*)"
-    lemma_term = SearchTerm(lemma=lemma_pattern, regex=True)
-    token_term = SearchTerm(token=rf"(?i){escaped}", regex=True)
+    lemma_pattern = rf"(?i)\s*(?:{escaped}|\|(?:[^|]*\|)*\s*{escaped}\s*\|(?:[^|]*\|)*)\s*"
+    pos_filter = {"pos_tag": rf"(?i){re.escape(pos.strip())}"} if pos else {}
+    lemma_term = SearchTerm(lemma=lemma_pattern, regex=True, **pos_filter)
+    token_term = SearchTerm(token=rf"(?i){escaped}", regex=True, **pos_filter)
     # One search gives each matching row one target, even when both features match.
     matches = corpus.search([token_term, lemma_term])
     return TargetUsageList([*matches.get(str(lemma_term), []),
                             *matches.get(str(token_term), [])])
 
 
-def search_parquet(data, word):
+def search_parquet(data, word, pos=None):
     """Search an upload using a temporary file and bounded copying."""
     source = io.BytesIO(data) if isinstance(data, bytes) else data
     with tempfile.TemporaryDirectory(prefix="languagechange-corpus-") as directory:
@@ -269,7 +289,7 @@ def search_parquet(data, word):
         source.seek(0)
         with path.open("wb") as target:
             shutil.copyfileobj(source, target, length=1024 * 1024)
-        return search_parquet_path(path, word)
+        return search_parquet_path(path, word, pos=pos)
 
 
 def search_uploaded_corpus(source, word, find_usages, load_nlp):
@@ -400,7 +420,7 @@ def usage_search(find_usages, load_nlp):
     with st.expander("View library code"):
         st.caption("This basic library example uses exact lemma matching; the UI also searches pipe-delimited lemmas and surface tokens.")
         st.code('from languagechange.corpora import ParquetCorpus\nfrom languagechange.search import SearchTerm\n\ncorpus = ParquetCorpus("corpus.parquet")\nterm = SearchTerm(lemma="bank")\nusages = corpus.search(term).get(str(term), [])\nif usages:\n    by_year = usages.group_by_time(use_year=True)\n    sample = usages.sample_per_time(n_samples=10, random_seed=42)', language="python")
-    source_type = st.radio("Corpus source", ["Upload file", "Parquet path on this computer"], horizontal=True)
+    source_type = st.radio("Corpus source", corpus_source_options(), horizontal=True)
     with st.form("usage_search"):
         source = (st.file_uploader("Corpus file", type=["txt", "parquet"]) if source_type == "Upload file"
                   else st.text_input("Parquet path", placeholder="/path/to/corpus.parquet"))

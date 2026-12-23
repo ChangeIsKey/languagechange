@@ -66,7 +66,7 @@ exclude = ["build*", "dist*", "examples*"]
 languagechange = ["locales/**/*"]
 
 [project.optional-dependencies]
-ui = ["streamlit", "altair", "pyarrow"]
+ui = ["streamlit", "altair", "pyarrow", "nltk>=3.9,<4"]
 providers = [
     "langchain-openai==0.3.28",
     "langchain-ibm",

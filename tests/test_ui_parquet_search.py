@@ -43,3 +43,22 @@ def test_exact_token_and_missing_id(tmp_path):
     pd.DataFrame([{'token': 'man', 'lemma': 'man'}]).to_parquet(path, index=False)
     with pytest.raises(ValueError, match='id or sentence_id'):
         search_parquet_path(path, 'man')
+
+
+def test_lemma_whitespace_does_not_match_partial_words(tmp_path):
+    path = tmp_path / 'spaces.parquet'
+    pd.DataFrame([
+        {'id': 'a', 'token': 'Män', 'lemma': ' | man | människa | '},
+        {'id': 'b', 'token': 'Mannen', 'lemma': ' man '},
+        {'id': 'c', 'token': 'människa', 'lemma': '|människa|'},
+    ]).to_parquet(path, index=False)
+    assert [u.text() for u in search_parquet_path(path, 'man')] == ['Män', 'Mannen']
+
+
+def test_parquet_can_filter_existing_pos_column(tmp_path):
+    path = tmp_path / 'pos.parquet'
+    pd.DataFrame([{'id': 'a', 'token': 'bank', 'lemma': 'bank', 'pos': 'NOUN'},
+                  {'id': 'b', 'token': 'bank', 'lemma': 'bank', 'pos': 'VERB'}]).to_parquet(path, index=False)
+    assert len(search_parquet_path(path, 'bank', pos='noun')) == 1
+    assert len(search_parquet_path(path, 'bank', pos='VERB')) == 1
+    assert len(search_parquet_path(path, 'bank')) == 2

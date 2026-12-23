@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+.pytest_cache
+*.pyc
+.streamlit/secrets.toml
+*.parquet
+*.npz
+*.jsonl

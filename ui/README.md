@@ -1,5 +1,16 @@
 # Streamlit interface
 
+## Running locally with Docker
+
+From the project root, build and run the interface:
+
+```bash
+docker build -t languagechange-ui .
+docker run --rm -p 7860:7860 languagechange-ui
+```
+
+Open http://localhost:7860 and stop the container with Ctrl+C. The Docker image disables server-local path inputs by default; upload files through the interface. Set `LANGUAGECHANGE_LOCAL_PATHS=true` only in trusted environments to enable server-local paths.
+
 To run the interface locally, check out this branch and create a virtual
 environment. The following commands are for macOS and Linux, using Python 3.11
 or later:
@@ -29,13 +40,46 @@ and `ui/Text2.txt` with the target word `bank`; these are illustrative examples.
 The project disables Streamlit's file watcher to avoid triggering optional
 Transformers image imports. Restart Streamlit after changing app code.
 
-Choose two prepared token-level `.parquet` corpora and enter a lemma to compare
-its usage across them. Each Parquet file must contain `token`, `lemma`, and
-either `id` or `sentence_id` columns. Upload files or provide paths
-to files on the computer running Streamlit. Server-local paths avoid a browser
-upload and are recommended for large prepared corpora. For smaller examples,
-choose **Upload text files** to analyze English UTF-8 `.txt` files with spaCy.
+Choose a file type under **Corpus input**, upload two files of that type, and
+enter a target word. The app shows file preparation and search messages, a
+preview of found usages, embedding progress, then comparison results.
+The five-stage overview follows the current comparison from preparing data to
+exploring results. The middle stages run automatically after clicking **Compare
+corpora**; use the results buttons or sidebar to inspect charts and scores.
+To refine the comparison, return to **Compare corpora**, change the inputs or
+sample size, and run it again.
+
+- **Prepared Parquet token rows:** each file needs `token`, `lemma`, and `id`
+  or `sentence_id`. Optional POS filtering uses exact tags in `pos` or
+  `pos_tag`. Upload files or use server-local paths where enabled. Prepared
+  corpora are searched using their existing tokens and lemmas.
+- **Text files:** use UTF-8 `.txt` files. Choose spaCy or NLTK whitespace
+  tokenization. spaCy matches tokens and lemmas and can filter universal POS
+  tags when the installed model supports tagging. The default model is English;
+  to process another language, install and select a suitable spaCy model.
+  Whitespace tokenization matches exact whitespace-separated tokens, including
+  attached punctuation, and does not provide lemmas or POS tags.
+- **CSV/TSV, JSON/JSONL, or Parquet text rows:** preview the records and select
+  text and optional date and source columns independently for each corpus.
+  JSON accepts a flat object, an array of flat objects, or one object per JSONL
+  line. These tables are loaded into memory and must fit available resources.
+  Select **Rows are already extracted usages** only for target-specific data
+  that contains a column of `[start, end]` character offsets for each context.
+  Offsets must be zero-based, end-exclusive, and within the original text.
+  Existing usages bypass tokenization and POS filtering; offsets are validated,
+  but the app cannot verify that the input records are for the intended target.
+
+For a small structured-input trial, choose **Upload CSV/TSV files** and upload
+`ui/example-corpora/bank-earlier.csv` and `ui/example-corpora/bank-later.csv`,
+or choose **Upload JSON/JSONL files** and use the corresponding `.json` files.
+Search for `bank`. These examples are invented for testing, not research corpora.
+
+Server-local paths avoid a browser upload and are available only when enabled.
 Choose a limit of up to 500 usages per corpus (100 by default).
+During a comparison, the app shows a searching message, a model-loading
+message, and progress for completed embedding batches across both samples.
+It then reports that clustering and score calculation are in progress. The
+first model download can take time before the embedding progress bar starts.
 The app displays a
 Jensen–Shannon distance and clusters, and plots the embeddings when there are
 enough examples. The first analysis may download XL-LEXEME and take several
@@ -46,6 +90,10 @@ random seed for repeatable sampling.
 
 Use the sidebar to switch between **Compare corpora**, **Comparison scores**,
 **Comparison evidence**, **Charts and clusters**, **Results and downloads**, and **Python code**.
+The sidebar groups related pages. A highlighted "Start here" or "Next" label
+suggests a step while every page remains available. After a comparison, the
+suggestion moves to charts and then to results after the charts page is opened;
+starting another comparison resets that suggestion.
 Charts and clusters includes a cluster distribution, usage embedding plot, and
 cluster explorer. The explorer summarizes the analyzed sample, filters passages
 by corpus, year, cluster or search text, and highlights the target. When years
