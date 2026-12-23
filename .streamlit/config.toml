@@ -1,0 +1,11 @@
+[server]
+# Avoid Streamlit inspecting Transformers' optional, lazily imported image modules.
+fileWatcherType = "none"
+
+[theme]
+base = "light"
+primaryColor = "#137D75"
+backgroundColor = "#F8F7F3"
+secondaryBackgroundColor = "#EEF3F1"
+textColor = "#183047"
+font = "sans serif"
